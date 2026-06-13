@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>伸びるモッツァレラ EX FIX</title>
+<style>
+    body {
+        margin: 0;
+        background: #222;
+        overflow: hidden;
+    }
+    canvas {
+        display: block;
+        margin: auto;
+        background: #111;
+    }
+</style>
+</head>
+<body>
+
+<canvas id="game" width="800" height="600"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const WIDTH = 800;
+const HEIGHT = 600;
+
+// =====================
+// ゲーム変数
+// =====================
+let stretch = 80;
+const MIN_LENGTH = 80;
+
+let combo = 0;
+let round_num = 1;
+let target = 300;
+
+let next_key = "ArrowLeft";
+
+const TIME_LIMIT = 30;
+let start_time = performance.now();
+
+let game_over = false;
+let message_timer = 0;
+
+// ハイスコア
+let high_score = localStorage.getItem("highscore") || 0;
+
+// =====================
+// 入力
+// =====================
+document.addEventListener("keydown", (event) => {
+
+    if (game_over && event.key === "r") {
+        stretch = 80;
+        combo = 0;
+        round_num = 1;
+        target = 300;
+        start_time = performance.now();
+        game_over = false;
+    }
+
+    if (game_over) return;
+
+    if (event.key === next_key) {
+
+        combo += 1;
+        stretch += 15 + combo;
+
+        let risk = Math.min(1.0, stretch / 1200);
+
+        if (Math.random() < risk) {
+            stretch *= 0.5;
+            combo = 0;
+            message_timer = 60;
+        }
+
+        next_key = (next_key === "ArrowLeft") ? "ArrowRight" : "ArrowLeft";
+
+    } else {
+        combo = 0;
+    }
+});
+
+// =====================
+// 描画関数
+// =====================
+function drawText(text, x, y, color = "white", size = 24) {
+    ctx.fillStyle = "black";
+    ctx.font = size + "px sans-serif";
+    ctx.fillText(text, x+2, y+2);
+
+    ctx.fillStyle = color;
+    ctx.fillText(text, x, y);
+}
+
+function drawCenter(text, y, color = "white") {
+    ctx.font = "48px sans-serif";
+    const w = ctx.measureText(text).width;
+    drawText(text, (WIDTH - w) / 2, y, color, 48);
+}
+
+// =====================
+// ゲームループ
+// =====================
+function update() {
+
+    let elapsed = (performance.now() - start_time) / 1000;
+    let remaining_time = Math.max(0, Math.floor(TIME_LIMIT - elapsed));
+
+    if (remaining_time <= 0) game_over = true;
+
+    if (!game_over) {
+        stretch -= 0.4;
+        stretch = Math.max(MIN_LENGTH, stretch);
+    }
+
+    let risk = Math.min(1.0, stretch / 1200);
+
+    // ラウンドクリア
+    if (stretch >= target && !game_over) {
+        round_num++;
+        target += 150;
+        stretch = 80;
+        combo = 0;
+        start_time = performance.now();
+    }
+
+    // ハイスコア
+    if (stretch > high_score) {
+        high_score = Math.floor(stretch);
+        localStorage.setItem("highscore", high_score);
+    }
+
+    // 背景
+    let bg = 30 + risk * 140;
+    ctx.fillStyle = `rgb(${bg},30,30)`;
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+    // チーズ色
+    let cheeseColor = "white";
+    if (combo >= 40) cheeseColor = "magenta";
+    else if (combo >= 30) cheeseColor = "rgb(255,80,80)";
+    else if (combo >= 20) cheeseColor = "orange";
+    else if (combo >= 10) cheeseColor = "lightyellow";
+
+    if (message_timer > 0) {
+        cheeseColor = "red";
+        message_timer--;
+    }
+
+    // チーズ描画
+    ctx.beginPath();
+    ctx.ellipse(
+        WIDTH/2,
+        HEIGHT/2,
+        stretch/2,
+        40,
+        0,
+        0,
+        Math.PI*2
+    );
+    ctx.fillStyle = cheeseColor;
+    ctx.fill();
+
+    // UI
+    let keyName = (next_key === "ArrowLeft") ? "LEFT" : "RIGHT";
+
+    drawText(`Length: ${Math.floor(stretch)}`, 20, 40);
+    drawText(`Press: ${keyName}`, 20, 80);
+    drawText(`Combo: ${combo}`, 20, 120, "yellow");
+    drawText(`Round: ${round_num}`, 20, 160, "cyan");
+    drawText(`Time: ${remaining_time}`, 20, 200, "cyan");
+
+    drawText(`Target: ${target}`, 20, 250, "gray", 18);
+    drawText(`High: ${high_score}`, 20, 280, "lightgreen", 18);
+
+    let riskPercent = Math.floor(risk * 100);
+    drawText(`RISK: ${riskPercent}%`, WIDTH-200, 40, "pink", 18);
+
+    if (message_timer > 0) {
+        drawCenter("SNAP!", HEIGHT/2 - 100, "red");
+    }
+
+    if (game_over) {
+        ctx.fillStyle = "rgba(0,0,0,0.6)";
+        ctx.fillRect(0,0,WIDTH,HEIGHT);
+
+        drawCenter("TIME UP!", HEIGHT/2 - 100, "red");
+        drawCenter(`FINAL: ${Math.floor(stretch)}`, HEIGHT/2 - 40, "white");
+        drawCenter("Press R to Restart", HEIGHT/2 + 40, "gray");
+    }
+
+    requestAnimationFrame(update);
+}
+
+update();
+</script>
+
+</body>
+</html>
